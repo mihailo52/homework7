@@ -1,0 +1,144 @@
+#!/bin/bash
+
+usage() {
+    echo "Использование: delolder [-v|-d] N [--] dirs"
+    echo "  -v (verbose) - выводить список удаляемых файлов"
+    echo "  -d (dry-run) - только выводить список файлов, не удалять"
+    echo "  N - количество дней"
+    echo "  dirs - каталоги для поиска"
+    echo "  -- - разделитель опций и каталогов"
+}
+
+
+verbose=0
+dry_run=0
+days=""
+directories=()
+double_dash_found=0
+error_occurred=0
+
+
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        -v)
+            if [[ $dry_run -eq 1 ]]; then
+                echo "Ошибка: Опции -v и -d не могут использоваться вместе" >&2
+                exit 1
+            fi
+            verbose=1
+            shift
+            ;;
+        -d)
+            if [[ $verbose -eq 1 ]]; then
+                echo "Ошибка: Опции -v и -d не могут использоваться вместе" >&2
+                exit 1
+            fi
+            dry_run=1
+            shift
+            ;;
+        --)
+            double_dash_found=1
+            shift
+            ;;
+        -*)
+
+            echo "Ошибка: Некорректная опция '$1'" >&2
+            error_occurred=1
+            shift
+            ;;
+        *)
+            if [[ -z "$days" && "$1" =~ ^[0-9]+$ ]]; then
+                days="$1"
+            else
+                if [[ $double_dash_found -eq 1 ]]; then
+                    directories+=("$1")
+                else
+                    if [[ "$1" == -* ]]; then
+                        echo "Ошибка: Некорректный аргумент '$1'. Используйте -- для разделения опций и каталогов." >&2
+                        error_occurred=1
+                    else
+                        directories+=("$1")
+                    fi
+                fi
+            fi
+            shift
+            ;;
+    esac
+done
+
+
+if [[ $error_occurred -eq 1 ]]; then
+    usage
+    exit 1
+fi
+
+
+if [[ -z "$days" ]]; then
+    echo "Ошибка: Не указано количество дней" >&2
+    usage
+    exit 1
+fi
+
+if [[ ${#directories[@]} -eq 0 ]]; then
+    echo "Ошибка: Не указаны каталоги для поиска" >&2
+    usage
+    exit 1
+fi
+
+
+unique_dirs=()
+for dir in "${directories[@]}"; do
+    if [[ ! " ${unique_dirs[@]} " =~ " ${dir} " ]]; then
+        unique_dirs+=("$dir")
+    fi
+done
+
+for dir in "${unique_dirs[@]}"; do
+    if [[ ! -d "$dir" ]]; then
+        echo "Предупреждение: Каталог '$dir' не существует или не является каталогом" >&2
+    fi
+done
+
+echo "Количество дней: $days"
+echo "Каталоги для поиска: ${unique_dirs[*]}"
+echo "Режим verbose: $verbose"
+echo "Режим dry-run: $dry_run"
+echo
+
+for dir in "${unique_dirs[@]}"; do
+    if [[ -d "$dir" ]]; then
+        echo "Обработка каталога: $dir"
+        
+        if [[ $dry_run -eq 1 || $verbose -eq 1 ]]; then
+            find "$dir" -type f -mtime "+$days" -print0 | while IFS= read -r -d '' file; do
+                if [[ $dry_run -eq 1 || $verbose -eq 1 ]]; then
+                    echo "Найден файл: $file"
+                fi
+            done
+        fi
+        
+        if [[ $dry_run -eq 0 ]]; then
+            
+            deleted_count=0
+            find "$dir" -type f -mtime "+$days" -print0 | while IFS= read -r -d '' file; do
+                if rm "$file" 2>/dev/null; then
+                    if [[ $verbose -eq 1 ]]; then
+                        echo "Удален: $file"
+                    fi
+                    ((deleted_count++))
+                else
+                    echo "Ошибка при удалении: $file" >&2
+                fi
+            done
+            
+            if [[ $verbose -eq 1 ]]; then
+                echo "Удалено файлов из $dir: $deleted_count"
+            fi
+        fi
+        echo
+    fi
+done
+
+if [[ $dry_run -eq 1 ]]; then
+    echo "РЕЖИМ DRY-RUN: файлы не были удалены"
+fi
