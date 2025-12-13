@@ -9,14 +9,12 @@ usage() {
     echo "  -- - разделитель опций и каталогов"
 }
 
-
 verbose=0
 dry_run=0
 days=""
 directories=()
 double_dash_found=0
 error_occurred=0
-
 
 while [[ $# -gt 0 ]]; do
     case $1 in
@@ -41,7 +39,6 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         -*)
-
             echo "Ошибка: Некорректная опция '$1'" >&2
             error_occurred=1
             shift
@@ -66,12 +63,10 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-
 if [[ $error_occurred -eq 1 ]]; then
     usage
     exit 1
 fi
-
 
 if [[ -z "$days" ]]; then
     echo "Ошибка: Не указано количество дней" >&2
@@ -84,7 +79,6 @@ if [[ ${#directories[@]} -eq 0 ]]; then
     usage
     exit 1
 fi
-
 
 unique_dirs=()
 for dir in "${directories[@]}"; do
@@ -109,18 +103,14 @@ for dir in "${unique_dirs[@]}"; do
     if [[ -d "$dir" ]]; then
         echo "Обработка каталога: $dir"
         
-        if [[ $dry_run -eq 1 || $verbose -eq 1 ]]; then
-            find "$dir" -type f -mtime "+$days" -print0 | while IFS= read -r -d '' file; do
-                if [[ $dry_run -eq 1 || $verbose -eq 1 ]]; then
-                    echo "Найден файл: $file"
-                fi
-            done
-        fi
+        deleted_count=0
         
-        if [[ $dry_run -eq 0 ]]; then
+        find "$dir" -type f -mtime "+$days" -print0 | while IFS= read -r -d '' file; do
+            if [[ $dry_run -eq 1 || $verbose -eq 1 ]]; then
+                echo "Найден файл: $file"
+            fi
             
-            deleted_count=0
-            find "$dir" -type f -mtime "+$days" -print0 | while IFS= read -r -d '' file; do
+            if [[ $dry_run -eq 0 ]]; then
                 if rm "$file" 2>/dev/null; then
                     if [[ $verbose -eq 1 ]]; then
                         echo "Удален: $file"
@@ -129,12 +119,13 @@ for dir in "${unique_dirs[@]}"; do
                 else
                     echo "Ошибка при удалении: $file" >&2
                 fi
-            done
-            
-            if [[ $verbose -eq 1 ]]; then
-                echo "Удалено файлов из $dir: $deleted_count"
             fi
+        done
+        
+        if [[ $dry_run -eq 0 && $verbose -eq 1 ]]; then
+            echo "Удалено файлов из $dir: $deleted_count"
         fi
+        
         echo
     fi
 done
